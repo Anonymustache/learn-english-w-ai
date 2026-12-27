@@ -1,8 +1,7 @@
-import 'dart:math';
-
 import 'package:english_learning/config/colors.dart';
 import 'package:english_learning/config/widgets.dart';
 import 'package:english_learning/core/models/quiz.dart';
+import 'package:english_learning/features/settings/ui/api_key_dialog.dart';
 import 'package:english_learning/features/test/bloc/test_bloc.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,128 +17,99 @@ class TestPage extends StatefulWidget {
 
 class _TestPageState extends State<TestPage> {
   final TestBloc _bloc = TestBloc();
-
-  @override
-  void initState() {
-    super.initState();
-  }
+  final TextEditingController _inputController = TextEditingController();
+  String? _theme;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
 
-    final theme = ModalRoute.of(context)!.settings.arguments as String;
-    _bloc.add(LoadEvent(theme: theme));
+    // Runs again whenever the route changes, but must load only once.
+    if (_theme != null) return;
+    _theme = ModalRoute.of(context)?.settings.arguments as String? ?? "";
+    _load();
   }
 
-  List<Word> getRandomWords(List<Word> words, int questionNo) {
-    final correctWord = words[questionNo];
-    final uniqueWords = <String, Word>{};
+  @override
+  void dispose() {
+    _inputController.dispose();
+    _bloc.close();
+    super.dispose();
+  }
 
-    for (final word in words) {
-      final key = word.translation.trim().toLowerCase();
+  void _load() => _bloc.add(LoadEvent(theme: _theme ?? ""));
 
-      if (key != correctWord.translation.trim().toLowerCase()) {
-        uniqueWords.putIfAbsent(key, () => word);
-      }
-    }
+  Future<void> _changeKey() async {
+    if (await ApiKeyDialog.show(context) && mounted) _load();
+  }
 
-    final candidates = uniqueWords.values.toList()..shuffle();
-
-    if (candidates.length < 3) {
-      throw _bloc.close();
-    }
-
-    return [...candidates.take(3), correctWord]..shuffle();
+  void _answer(int questionNo, String answer) {
+    _bloc.add(NextQuestionEvent(questionNo: questionNo, answer: answer));
+    _inputController.clear();
   }
 
   @override
   Widget build(BuildContext context) {
-    TextEditingController inputController = TextEditingController();
-
-    return BlocProvider(
-      create: (context) => _bloc,
+    return BlocProvider.value(
+      value: _bloc,
       child: Scaffold(
         backgroundColor: AppColors.primaryBackgroundColor,
-        appBar: Widgets.appBar,
+        appBar: Widgets.appBar(),
         body: Center(
           child: BlocBuilder<TestBloc, TestState>(
             builder: (context, state) {
               return switch (state) {
                 TestLoaded() => () {
                     final Word word = state.quiz.words[state.questionNo];
-                    final bool isFieldOption = Random().nextBool();
 
-                    late List<Word> options;
-                    if (!isFieldOption) {
-                      options =
-                          getRandomWords(state.quiz.words, state.questionNo);
-                    }
-
-                    inputController.clear();
-
-                    return Widgets.scaffoldContainer(
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.start,
-                        children: [
-                          Widgets.text("Вопрос #${state.questionNo + 1}",
-                              size: 24),
-                          SizedBox(
-                            height: 10,
-                          ),
-                          Widgets.text(
-                              'Как будет "${word.english}" на ${state.quiz.language}?',
-                              size: 18),
-                          SizedBox(
-                            height: 10,
-                          ),
-                          isFieldOption
-                              ? Widgets.field("Введите ответ", inputController)
-                              : Column(
-                                  children: [
-                                    ...options.map((option) => Widgets.button(
-                                          option.translation,
-                                          () => _bloc.add(
-                                            NextQuestionEvent(
-                                              answer: option.translation,
-                                            ),
-                                          ),
-                                        ))
-                                  ],
-                                ),
-                          isFieldOption
-                              ? Widgets.button(
+                    return Align(
+                      alignment: Alignment.topCenter,
+                      child: SingleChildScrollView(
+                        child: Widgets.scaffoldContainer(
+                          Column(
+                            children: [
+                              Widgets.text("Вопрос #${state.questionNo + 1}",
+                                  size: 24),
+                              SizedBox(height: 10),
+                              Widgets.text(
+                                  'Как будет "${word.english}" на ${state.quiz.language}?',
+                                  size: 18),
+                              SizedBox(height: 10),
+                              if (state.options.isEmpty) ...[
+                                Widgets.field(
+                                    "Введите ответ", _inputController),
+                                Widgets.button(
                                   state.questionNo ==
                                           state.quiz.words.length - 1
                                       ? "Окончить"
                                       : "Проверить",
-                                  () => _bloc.add(
-                                    NextQuestionEvent(
-                                      answer: inputController.text,
-                                    ),
+                                  () => _answer(
+                                      state.questionNo, _inputController.text),
+                                ),
+                              ] else
+                                for (final String option in state.options)
+                                  Widgets.button(
+                                    option,
+                                    () => _answer(state.questionNo, option),
                                   ),
-                                )
-                              : SizedBox()
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
                     );
                   }(),
                 TestPassed() => () {
-                    List<Word> words = state.quiz.words;
-                    int correctWords = 0;
-                    for (final Word word in words) {
-                      if (word.isCorrect()) {
-                        correctWords += 1;
-                      }
+                    final List<Word> correct = [];
+                    final List<Word> wrong = [];
+                    for (final Word word in state.quiz.words) {
+                      (word.isCorrect() ? correct : wrong).add(word);
                     }
-
-                    words.sort(
-                      (a, b) => a.isCorrect() ? 0 : 1,
-                    );
+                    final List<Word> words = [...correct, ...wrong];
 
                     return Column(
                       children: [
-                        Widgets.text("Ты прошёл! Счет: $correctWords/10.",
+                        Widgets.text(
+                            "Ты прошёл! Счет: ${correct.length}/${words.length}.",
                             size: 24),
                         const SizedBox(height: 8),
                         Expanded(
@@ -168,7 +138,8 @@ class _TestPageState extends State<TestPage> {
                                       child: Container(
                                         padding: const EdgeInsets.all(8),
                                         decoration: BoxDecoration(
-                                          color: Colors.red.withOpacity(0.15),
+                                          color: Colors.red
+                                              .withValues(alpha: 0.15),
                                           borderRadius:
                                               BorderRadius.circular(6),
                                         ),
@@ -192,7 +163,7 @@ class _TestPageState extends State<TestPage> {
                                         padding: const EdgeInsets.all(8),
                                         decoration: BoxDecoration(
                                           color: AppColors.primaryMainAccent
-                                              .withOpacity(0.15),
+                                              .withValues(alpha: 0.15),
                                           borderRadius:
                                               BorderRadius.circular(6),
                                         ),
@@ -256,15 +227,24 @@ class _TestPageState extends State<TestPage> {
                       ],
                     );
                   }(),
-                TestInitial() => CircularProgressIndicator(),
                 TestLoading() => CircularProgressIndicator(),
-                TestError() => Text(
-                    state.error,
-                    style: TextStyle(color: Colors.white),
-                  ),
-                _ => Text(
-                    "Error 404",
-                    style: TextStyle(color: Colors.white),
+                TestError() => SingleChildScrollView(
+                    child: Widgets.scaffoldContainer(
+                      Column(
+                        children: [
+                          Text(
+                            state.error,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.white),
+                          ),
+                          SizedBox(height: 10),
+                          if (state.isKeyError)
+                            Widgets.button("Указать API-ключ", _changeKey)
+                          else
+                            Widgets.button("Повторить", _load),
+                        ],
+                      ),
+                    ),
                   ),
               };
             },

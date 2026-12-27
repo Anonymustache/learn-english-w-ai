@@ -1,6 +1,6 @@
 part of 'test_bloc.dart';
 
-class TestEvent {}
+sealed class TestEvent {}
 
 class LoadEvent extends TestEvent {
   final String theme;
@@ -11,17 +11,12 @@ class LoadEvent extends TestEvent {
 }
 
 class NextQuestionEvent extends TestEvent {
+  /// The question being answered, so that a double tap can't answer the next.
+  final int questionNo;
   final String answer;
 
   NextQuestionEvent({
+    required this.questionNo,
     required this.answer,
-  });
-}
-
-class ErrorEvent extends TestEvent {
-  final String error;
-
-  ErrorEvent({
-    required this.error,
   });
 }

@@ -9,7 +9,8 @@ class Word {
     this.answer = "",
   });
 
-  bool isCorrect() => translation.toLowerCase() == answer.toLowerCase();
+  bool isCorrect() =>
+      translation.trim().toLowerCase() == answer.trim().toLowerCase();
 }
 
 class Quiz {

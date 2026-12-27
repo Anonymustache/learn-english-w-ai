@@ -1,12 +1,16 @@
 import 'package:english_learning/core/models/quiz.dart';
 
-class ApiResult {}
+sealed class ApiResult {}
 
 class ApiError extends ApiResult {
   final String error;
 
+  /// True when the API key is missing or was rejected.
+  final bool isKeyError;
+
   ApiError({
     required this.error,
+    this.isKeyError = false,
   });
 }
 

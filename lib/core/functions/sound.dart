@@ -1,43 +1,23 @@
 import 'package:audioplayers/audioplayers.dart';
-
-class AudioPlayerWrapped {
-  final AudioPlayer player;
-  final String directory;
-
-  AudioPlayerWrapped({
-    required this.player,
-    required this.directory,
-  });
-}
+import 'package:flutter/foundation.dart';
 
 class Sound {
-  static List<AudioPlayerWrapped> players = [];
+  static final Map<String, AudioPlayer> _players = {};
 
-  static Future<AudioPlayer> playSound(String directory) async {
-    AudioPlayer? player;
-    bool foundPlayer = false;
-    for (AudioPlayerWrapped playerWrapped in players) {
-      if (playerWrapped.directory == directory) {
-        player = playerWrapped.player;
-        foundPlayer = true;
-        break;
-      }
-    }
-
-    player ??= AudioPlayer();
-
-    await player.stop();
-    await player.play(DeviceFileSource(directory));
-
-    if (!foundPlayer) {
-      players.add(
-        AudioPlayerWrapped(
-          player: player,
-          directory: directory,
-        ),
+  /// Plays a bundled asset. Never throws: a sound that fails to play must not
+  /// interrupt the test.
+  static Future<void> playSound(String asset) async {
+    try {
+      final AudioPlayer player = _players.putIfAbsent(
+        asset,
+        // Assets are in "sounds/", not under the default "assets/" prefix.
+        () => AudioPlayer()..audioCache = AudioCache(prefix: ""),
       );
-    }
 
-    return player;
+      await player.stop();
+      await player.play(AssetSource(asset));
+    } catch (error) {
+      debugPrint("Could not play $asset: $error");
+    }
   }
 }

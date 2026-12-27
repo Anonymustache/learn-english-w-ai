@@ -13,46 +13,44 @@ class JsonProcess {
   }
 
   static Quiz processData(String data) {
-    if (data.substring(0, 7) == "```json") {
-      data = data.substring(7);
+    // The model may wrap the JSON in a code block or add text around it.
+    final int start = data.indexOf("{");
+    final int end = data.lastIndexOf("}");
+    if (start == -1 || end < start) {
+      return throwError("No JSON in the answer!");
     }
 
-    if (data.substring(data.length - 3, data.length) == "```") {
-      data = data.substring(0, data.length - 3);
-    }
-
-    late Map<String, dynamic> jsonData;
+    final Map<String, dynamic> jsonData;
     try {
-      jsonData = jsonDecode(data);
+      jsonData = jsonDecode(data.substring(start, end + 1));
     } catch (error) {
       return throwError("Json decode error: $error");
     }
 
-    if (!jsonData.containsKey("theme") || jsonData["theme"] == null) {
-      return throwError("Missing theme!");
-    }
-    if (!jsonData.containsKey("language") || jsonData["language"] == null) {
-      return throwError("Missing language!");
-    }
-    if (!jsonData.containsKey("words") || jsonData["words"] == null) {
-      return throwError("Missing words!");
-    }
+    final dynamic theme = jsonData["theme"];
+    final dynamic language = jsonData["language"];
+    final dynamic words = jsonData["words"];
 
-    for (int index = jsonData["words"].length - 1; index >= 0; index--) {
-      Map word = jsonData["words"][index];
-      jsonData["words"][index] = Word(
-        english: word["english"],
-        translation: word["translation"],
+    if (theme is! String) return throwError("Missing theme!");
+    if (language is! String) return throwError("Missing language!");
+    if (words is! List) return throwError("Missing words!");
+
+    final List<Word> parsedWords = [];
+    for (final dynamic word in words) {
+      if (word is! Map) continue;
+
+      final dynamic english = word["english"];
+      final dynamic translation = word["translation"];
+      if (english is! String || translation is! String) continue;
+      if (english.trim().isEmpty || translation.trim().isEmpty) continue;
+
+      parsedWords.add(
+        Word(english: english.trim(), translation: translation.trim()),
       );
     }
 
-    List<Word> parsedWords = [];
-    jsonData["words"].forEach((word) => parsedWords.add(word));
+    if (parsedWords.isEmpty) return throwError("No valid words!");
 
-    return Quiz(
-      theme: jsonData["theme"],
-      language: jsonData["language"],
-      words: parsedWords,
-    );
+    return Quiz(theme: theme, language: language, words: parsedWords);
   }
 }

@@ -21,9 +21,7 @@ class _MyAppState extends State<MyApp> {
       routes: {
         TestPage.routeName: (context) => TestPage(),
       },
-      home: Scaffold(
-        body: HomePage(),
-      ),
+      home: HomePage(),
     );
   }
 }
